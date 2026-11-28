@@ -38,9 +38,9 @@ git push -u origin main
 
 ## 第 3 步：等它自动编译
 
-> **当前状态：第 #27 次编译已成功（绿色对勾），这是修复「设置页空白」后的版本，可直接跳到第 4 步下载。**
-> 最新成功版本提交：`49443de`，run 地址：
-> https://github.com/Roxy99999/NoIconHighlight/actions/runs/46184151212
+> **当前状态：第 #31 次编译已成功（绿色对勾），这是强化「去图标变暗」效果后的版本，可直接跳到第 4 步下载。**
+> 最新成功版本提交：`d1a2a50`，run 地址：
+> https://github.com/Roxy99999/NoIconHighlight/actions/runs/46186323762
 > 下面的步骤是以后改代码重新编译时备用。
 
 1. push 成功后，刷新仓库页面
