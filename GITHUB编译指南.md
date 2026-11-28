@@ -38,9 +38,9 @@ git push -u origin main
 
 ## 第 3 步：等它自动编译
 
-> **当前状态：第 #35 次编译已成功（绿色对勾）。这一版修复了 dylib 缺少 Dopamine 所需 LC_RPATH 导致注入失败的根本问题，可直接跳到第 4 步下载。**
-> 最新成功版本提交：`ce80e80`，run 地址：
-> https://github.com/Roxy99999/NoIconHighlight/actions/runs/46187871686
+> **当前状态：第 #37 次编译已成功（绿色对勾）。这一版在设置页新增"注入状态"显示，用于确认 dylib 是否真的注入 SpringBoard，可直接跳到第 4 步下载。**
+> 最新成功版本提交：`86e0c11`，run 地址：
+> https://github.com/Roxy99999/NoIconHighlight/actions/runs/46189932438
 > 下面的步骤是以后改代码重新编译时备用。
 
 1. push 成功后，刷新仓库页面
