@@ -15,6 +15,24 @@
 - (NSArray *)specifiers {
     if (!_specifiers) {
         _specifiers = [self loadSpecifiersFromPlistName:@"Root" target:self];
+
+        // 把"注入状态"这一行翻译成可读文字。
+        // dylib 的 %ctor 执行时会往偏好域写 injected=YES。
+        CFPreferencesAppSynchronize(CFSTR("com.roxy.noiconhighlight"));
+        CFPropertyListRef raw = CFPreferencesCopyAppValue(
+            CFSTR("injected"), CFSTR("com.roxy.noiconhighlight"));
+        BOOL injected = raw && CFGetTypeID(raw) == CFBooleanGetTypeID()
+                        && CFBooleanGetValue((CFBooleanRef)raw);
+        if (raw) CFRelease(raw);
+        NSString *status = injected ? @"注入成功" : @"未注入（tweak 未加载）";
+
+        for (PSSpecifier *sp in _specifiers) {
+            NSString *sid = [sp propertyForKey:@"id"];
+            if ([sid isEqualToString:@"injectStatus"]) {
+                [sp setProperty:status forKey:@"value"];
+                break;
+            }
+        }
     }
     return _specifiers;
 }

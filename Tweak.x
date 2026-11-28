@@ -1,24 +1,27 @@
 //
 //  NoIconHighlight — Tweak.x
-//  目标：iOS 15.4.1 / Dopamine（rootless）
-//  效果：点按桌面图标的瞬间，图标不再因为点按而变黑/压暗
+//  目标：iOS 15.4.1 / Dopamine (rootless)
+//  效果：点按桌面图标不再变黑/压暗
 //
-//  本版改动：
-//    1) 真正的暗化遮罩来自 SBIconImageView 的 -darkeningOverlayImage，返回 nil 即无暗化
-//    2) SBIconImageView 的 highlighted 也强制为 NO
-//    3) 保留 SBIconView 上原有的多重拦截
-//    4) 启动后写诊断文件到 /var/jb/tmp/，用于确认注入和抓取真实方法名
+//  诊断机制：
+//    %ctor 一旦执行，就往偏好域 com.roxy.noiconhighlight 写入
+//    injected=YES 和时间戳。设置面板直接读这些键显示"注入成功"，
+//    这样打开设置页就能判断 dylib 是否真的进了 SpringBoard，
+//    不用再去 /var/jb/tmp 找文件。
+//    同时把诊断写日志到 /var/mobile/Library/ 和 /tmp/ 两处可靠路径。
 //
 
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 
+static NSString *const kDomain = @"com.roxy.noiconhighlight";
+
 static BOOL nihEnabled = YES;
 
 static void NIHReloadPrefs() {
-    CFPreferencesAppSynchronize(CFSTR("com.roxy.noiconhighlight"));
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kDomain);
     CFPropertyListRef raw = CFPreferencesCopyAppValue(
-        CFSTR("enabled"), CFSTR("com.roxy.noiconhighlight"));
+        CFSTR("enabled"), (__bridge CFStringRef)kDomain);
     if (raw && CFGetTypeID(raw) == CFBooleanGetTypeID()) {
         nihEnabled = CFBooleanGetValue((CFBooleanRef)raw);
     } else {
@@ -27,63 +30,60 @@ static void NIHReloadPrefs() {
     if (raw) CFRelease(raw);
 }
 
-static NSString *NIHDiagDir(void) {
-    NSString *dir = @"/var/jb/tmp";
-    [[NSFileManager defaultManager] createDirectoryAtPath:dir
-                                    withIntermediateDirectories:YES
-                                                     attributes:nil
-                                                          error:nil];
-    return dir;
+// 写"注入证明"到偏好域（设置面板会读它并显示）
+static void NIHMarkInjected(void) {
+    CFPreferencesSetAppValue(CFSTR("injected"), kCFBooleanTrue,
+                             (__bridge CFStringRef)kDomain);
+    CFPreferencesSetAppValue(CFSTR("hookActive"), kCFBooleanTrue,
+                             (__bridge CFStringRef)kDomain);
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kDomain);
 }
 
-// 把 SpringBoard 里图标相关类的真实方法/ivar 写出来，供排查
-static void NIHWriteDiagnostic(void) {
-    NSMutableString *s = [NSMutableString string];
-    [s appendString:@"=== NoIconHighlight Diagnostic ===\n"];
-    [s appendFormat:@"Date: %@\n", [NSDate date]];
-    [s appendFormat:@"Enabled: %@\n", nihEnabled ? @"YES" : @"NO"];
+// 双路径写日志，避免单一目录不可写
+static void NIHLog(NSString *line) {
+    NSString *msg = [NSString stringWithFormat:@"[NIH] %@\n", line];
+    NSArray *paths = @[
+        @"/var/mobile/Library/nih_diag.txt",
+        @"/tmp/nih_diag.txt"
+    ];
+    for (NSString *p in paths) {
+        NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:p];
+        if (fh) {
+            [fh seekToEndOfFile];
+            [fh writeData:[msg dataUsingEncoding:NSUTF8StringEncoding]];
+            [fh closeFile];
+        } else {
+            [msg writeToFile:p atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        }
+    }
+    NSLog(@"%@", msg);
+}
 
-    NSArray *names = @[ @"SBIconView", @"SBIconImageView", @"SBIconImageContainerView" ];
+// dump 图标相关类的真实方法，写进日志
+static void NIHDumpClasses(void) {
+    NSMutableString *s = [NSMutableString string];
+    [s appendFormat:@"ctor ran, enabled=%@\n", nihEnabled ? @"YES" : @"NO"];
+    NSArray *names = @[ @"SBIconView", @"SBIconImageView" ];
     for (NSString *name in names) {
         Class c = objc_getClass(name.UTF8String);
-        [s appendFormat:@"\nCLASS %@: %@\n", name, c ? @"FOUND" : @"MISSING"];
+        [s appendFormat:@"CLASS %@: %@\n", name, c ? @"FOUND" : @"MISSING"];
         if (!c) continue;
-
         [s appendString:@"METHODS:\n"];
         unsigned int n = 0;
         Method *ms = class_copyMethodList(c, &n);
         for (unsigned int i = 0; i < n; i++) {
-            [s appendFormat:@"  %s  %s\n",
-                sel_getName(method_getName(ms[i])),
-                method_getTypeEncoding(ms[i]) ? method_getTypeEncoding(ms[i]) : ""];
+            [s appendFormat:@"  %s\n", sel_getName(method_getName(ms[i]))];
         }
         free(ms);
-
-        [s appendString:@"IVARS:\n"];
-        n = 0;
-        Ivar *ivs = class_copyIvarList(c, &n);
-        for (unsigned int i = 0; i < n; i++) {
-            [s appendFormat:@"  %s  %s\n", ivar_getName(ivs[i]), ivar_getTypeEncoding(ivs[i])];
-        }
-        free(ivs);
     }
-
-    NSString *dir = NIHDiagDir();
-    [s writeToFile:[dir stringByAppendingPathComponent:@"nih_diag.txt"]
-       atomically:YES
-         encoding:NSUTF8StringEncoding
-            error:nil];
+    NIHLog(s);
 }
 
 %ctor {
-    // 这个标记文件只要存在，就说明 tweak 确实注入了 SpringBoard
-    NSString *dir = NIHDiagDir();
-    [@"CTOR executed — tweak injected\n" writeToFile:[dir stringByAppendingPathComponent:@"nih_loaded.txt"]
-                                          atomically:YES
-                                            encoding:NSUTF8StringEncoding
-                                               error:nil];
-
     NIHReloadPrefs();
+    NIHMarkInjected();
+    NIHLog(@"CTOR EXECUTED — tweak injected into SpringBoard");
+
     CFNotificationCenterAddObserver(
         CFNotificationCenterGetDarwinNotifyCenter(),
         NULL,
@@ -92,30 +92,27 @@ static void NIHWriteDiagnostic(void) {
         NULL,
         CFNotificationSuspensionBehaviorDeliverImmediately);
 
-    // 延迟抓类信息，避免 SpringBoard 刚启动时类还没就绪
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC),
                    dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        NIHWriteDiagnostic();
+        NIHDumpClasses();
     });
 }
 
-// ---------- 关键：暗化遮罩在 SBIconImageView 上 ----------
+// ---------- SBIconImageView：暗化遮罩的真正来源 ----------
 %hook SBIconImageView
 
-// iOS 上图标按压变暗就是这层 overlay 图片，返回 nil 等于没有暗化图
 - (id)darkeningOverlayImage {
     if (nihEnabled) return nil;
     return %orig;
 }
 
-// 图片视图自身的 highlighted 也拦掉
 - (void)setHighlighted:(BOOL)highlighted {
     %orig(nihEnabled ? NO : highlighted);
 }
 
 %end
 
-// ---------- 原有 SBIconView 多重拦截，继续保留 ----------
+// ---------- SBIconView：多重拦截 ----------
 %hook SBIconView
 
 - (void)setHighlighted:(BOOL)highlighted delayUnhighlight:(BOOL)delayUnhighlight {
