@@ -15,6 +15,14 @@ mkdir -p "$DLIB_DIR" "$BUNDLE_DIR" "$LOADER_DIR" "$STAGE/DEBIAN"
 # 1) 主 tweak
 DYLIB="$ROOT/.theos/obj/debug/NoIconHighlight.dylib"
 if [ ! -f "$DYLIB" ]; then echo "::error::missing dylib: $DYLIB"; exit 1; fi
+# 关键校验：rootless dylib 必须有 LC_RPATH，否则 dyld 找不到 CydiaSubstrate，
+# tweak 会被 SpringBoard 静默跳过（设置面板却照常显示，极易误判为 hook 写法问题）。
+RPATHS=$(otool -l "$DYLIB" 2>/dev/null | awk '/LC_RPATH/{f=1} f&&/path /{print $2; f=0}')
+echo "dylib rpath: $RPATHS"
+if ! echo "$RPATHS" | grep -q "/var/jb/usr/lib"; then
+  echo "::error::dylib missing LC_RPATH /var/jb/usr/lib — tweak will not inject into SpringBoard"
+  exit 1
+fi
 cp "$DYLIB" "$DLIB_DIR/" || exit 1
 cp "$ROOT/NoIconHighlight.plist" "$DLIB_DIR/" || exit 1
 

@@ -16,6 +16,9 @@ include $(THEOS)/makefiles/common.mk
 TWEAK_NAME = NoIconHighlight
 NoIconHighlight_FILES = Tweak.x
 NoIconHighlight_CFLAGS = -fobjc-arc
+# rootless 下 dylib 依赖 @rpath/CydiaSubstrate.framework/CydiaSubstrate，
+# 必须显式写入 rpath，否则 dyld 找不到 substrate，%ctor 不执行、tweak 形同虚设。
+NoIconHighlight_LDFLAGS += -Wl,-rpath,/var/jb/usr/lib -Wl,-rpath,/var/jb/Library/Frameworks
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 
