@@ -3,7 +3,6 @@
 include $(THEOS)/makefiles/common.mk
 
 BUNDLE_NAME = NoIconHighlightPrefs
-NoIconHighlightPrefs_NAME = NoIconHighlight
 NoIconHighlightPrefs_ROOT_PATH = /Library/PreferenceBundles
 NoIconHighlightPrefs_IS_PREFERENCE_BUNDLE = YES
 NoIconHighlightPrefs_FRAMEWORKS = UIKit

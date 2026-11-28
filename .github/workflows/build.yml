@@ -19,29 +19,64 @@ jobs:
         run: |
           git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
-          echo "=== SDKs available ==="
-          ls "$HOME/theos/sdks" || echo "NO SDKs FOUND"
 
-      - name: Build tweak
+      - name: Compile tweak and prefs
         run: |
           set -o pipefail
           make clean || true
-          if ! make package THEOS_PACKAGE_SCHEME=rootless 2>&1 | tee build.log; then
-            echo "::group::完整编译日志最后40行"
-            tail -n 40 build.log
-            echo "::endgroup::"
-            tail -n 40 build.log | while IFS= read -r line; do echo "::error::[LOG] $line"; done
+          if ! make THEOS_PACKAGE_SCHEME=rootless 2>&1 | tee compile.log; then
+            tail -n 50 compile.log | while IFS= read -r line; do echo "::error::[LOG] $line"; done
             exit 1
           fi
+          echo "=== 编译产物定位 ==="
+          find .theos -name "*.dylib" -o -name "*.bundle" -o -name "Info.plist" | while IFS= read -r line; do echo "::notice::[OUT] $line"; done
 
-      - name: Inspect deb contents
+      - name: Assemble deb manually
         run: |
-          echo "=== DEB 文件清单 ==="
-          dpkg-deb -c packages/*.deb | while IFS= read -r line; do echo "::notice::[DEB] $line"; done
-          echo "=== staging 目录树 ==="
-          find .theos/_ -type f 2>/dev/null | while IFS= read -r line; do echo "::notice::[STAGE] $line"; done
-          echo "=== obj 里的产物 ==="
-          find .theos/obj -type f 2>/dev/null | grep -iE "plist|bundle|Prefs" | while IFS= read -r line; do echo "::notice::[OBJ] $line"; done
+          set -e
+          STAGE="$GITHUB_WORKSPACE/final_stage"
+          JB="$STAGE/var/jb"
+          rm -rf "$STAGE"
+          mkdir -p "$JB/Library/MobileSubstrate/DynamicLibraries"
+          mkdir -p "$JB/Library/PreferenceBundles"
+          mkdir -p "$JB/Library/PreferenceLoader/Preferences"
+          mkdir -p "$STAGE/DEBIAN"
+
+          # 1) main tweak: dylib + filter plist
+          DYLIB=$(find .theos -type f -name "NoIconHighlight.dylib" | head -1)
+          if [ -z "$DYLIB" ]; then echo "::error::找不到 NoIconHighlight.dylib"; exit 1; fi
+          cp "$DYLIB" "$JB/Library/MobileSubstrate/DynamicLibraries/"
+          cp NoIconHighlight.plist "$JB/Library/MobileSubstrate/DynamicLibraries/"
+
+          # 2) settings preference bundle
+          BUNDLE=$(find .theos -type d -name "NoIconHighlightPrefs.bundle" | head -1)
+          if [ -z "$BUNDLE" ]; then echo "::error::找不到 NoIconHighlightPrefs.bundle"; exit 1; fi
+          cp -R "$BUNDLE" "$JB/Library/PreferenceBundles/"
+
+          # 3) PreferenceLoader entry plist + icon
+          cp layout/Library/PreferenceLoader/Preferences/NoIconHighlight.plist "$JB/Library/PreferenceLoader/Preferences/"
+          cp layout/Library/PreferenceLoader/Preferences/NoIconHighlight.png "$JB/Library/PreferenceLoader/Preferences/"
+
+          # 4) control
+          cp control "$STAGE/DEBIAN/control"
+
+          # 5) respring after install
+          printf '#!/bin/bash\nkillall -9 SpringBoard 2>/dev/null || true\nexit 0\n' > "$STAGE/DEBIAN/postinst"
+          chmod 755 "$STAGE/DEBIAN/postinst"
+
+          # 6) permissions
+          find "$STAGE" -type d -exec chmod 755 {} \;
+          find "$STAGE" -type f -exec chmod 644 {} \;
+          chmod 755 "$JB/Library/MobileSubstrate/DynamicLibraries/NoIconHighlight.dylib"
+          EXEC="$JB/Library/PreferenceBundles/NoIconHighlightPrefs.bundle/NoIconHighlightPrefs"
+          if [ -f "$EXEC" ]; then chmod 755 "$EXEC"; fi
+
+          # 7) build deb
+          mkdir -p packages
+          dpkg-deb -b "$STAGE" packages/com.roxy.noiconhighlight_1.1.0_iphoneos-arm64.deb
+
+          echo "=== 最终 deb 内容 ==="
+          dpkg-deb -c packages/*.deb | while IFS= read -r line; do echo "::notice::[FINAL] $line"; done
 
       - name: Upload deb
         uses: actions/upload-artifact@v4
