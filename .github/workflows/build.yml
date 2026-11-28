@@ -12,8 +12,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install dpkg
-        run: brew install dpkg
+      - name: Install build tools
+        run: brew install dpkg ldid
 
       - name: Install Theos (SDK included as submodule)
         run: |
