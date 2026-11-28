@@ -27,8 +27,9 @@ cp -R "$BUNDLE" "$BUNDLE_DIR/" || exit 1
 cp "$ROOT/layout/Library/PreferenceLoader/Preferences/NoIconHighlight.plist" "$LOADER_DIR/" || exit 1
 cp "$ROOT/layout/Library/PreferenceLoader/Preferences/NoIconHighlight.png" "$LOADER_DIR/" || exit 1
 
-# 4) control
+# 4) control — ensure a trailing blank line (dpkg-deb requires it)
 cp "$ROOT/control" "$STAGE/DEBIAN/control" || exit 1
+printf '\n' >> "$STAGE/DEBIAN/control"
 printf '#!/bin/bash\nkillall -9 SpringBoard 2>/dev/null || true\nexit 0\n' > "$STAGE/DEBIAN/postinst"
 chmod 755 "$STAGE/DEBIAN/postinst"
 
@@ -41,7 +42,13 @@ if [ -f "$BUNDLE_EXEC" ]; then chmod 755 "$BUNDLE_EXEC"; fi
 
 # 6) 打包
 DEB_OUT="$ROOT/NoIconHighlight.deb"
-dpkg-deb -b "$STAGE" "$DEB_OUT" || { echo "::error::dpkg-deb failed"; exit 1; }
+echo "=== control 内容 ==="
+cat "$STAGE/DEBIAN/control"
+DPKG_ERR=$(dpkg-deb -b "$STAGE" "$DEB_OUT" 2>&1)
+DPKG_RC=$?
+echo "dpkg-deb rc=$DPKG_RC"
+echo "$DPKG_ERR" | while IFS= read -r line; do echo "::notice::[DPKGERR] $line"; done
+if [ $DPKG_RC -ne 0 ]; then echo "::error::dpkg-deb failed rc=$DPKG_RC"; exit 1; fi
 
 echo "=== 最终 deb 文件清单 ==="
 dpkg-deb -c "$DEB_OUT" | awk '{print $NF}' | while IFS= read -r f; do echo "::notice::[FINAL] $f"; done
