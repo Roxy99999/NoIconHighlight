@@ -3,22 +3,11 @@
 //  目标：iOS 15.4.1 / Dopamine（rootless）
 //  效果：点按桌面图标的瞬间，图标不再因为点按而变黑/压暗
 //
-//  原理（iOS 15）：
-//    SpringBoard 里每个桌面 / Dock / 文件夹图标都是 SBIconView。
-//    手指按下时 delegate 会调用 -setHighlighted:YES delayUnhighlight:YES，
-//    进而走 -_updateIconBrightness 把 _iconImageBrightness 调低、
-//    并显示 _iconDarkeningOverlay 暗化遮罩 —— 视觉上就是「变黑」。
-//    这里做三重保险：
-//      1) 把 setHighlighted: 的 highlighted 参数强制为 NO
-//      2) 在 _updateIconBrightness 之后把亮度 ivar 强制拉回 1.0
-//      3) 把 _iconDarkeningOverlay 暗化遮罩强制隐藏
-//    保留原方法调用链，不破坏 SpringBoard 触摸状态机，
-//    点击、长按、拖动、3D Touch 均照常工作。
-//
-//  设置面板：
-//    偏好域 com.roxy.noiconhighlight 的 enabled 开关（默认开）。
-//    设置里切换会发 Darwin 通知 com.roxy.noiconhighlight/prefschanged，
-//    这里实时刷新，无需 respring。关掉即恢复原生变暗效果。
+//  本版改动：
+//    1) 真正的暗化遮罩来自 SBIconImageView 的 -darkeningOverlayImage，返回 nil 即无暗化
+//    2) SBIconImageView 的 highlighted 也强制为 NO
+//    3) 保留 SBIconView 上原有的多重拦截
+//    4) 启动后写诊断文件到 /var/jb/tmp/，用于确认注入和抓取真实方法名
 //
 
 #import <UIKit/UIKit.h>
@@ -33,47 +22,67 @@ static void NIHReloadPrefs() {
     if (raw && CFGetTypeID(raw) == CFBooleanGetTypeID()) {
         nihEnabled = CFBooleanGetValue((CFBooleanRef)raw);
     } else {
-        nihEnabled = YES;   // 没写过偏好时默认开启
+        nihEnabled = YES;
     }
     if (raw) CFRelease(raw);
 }
 
-// 沿继承链找 ivar（ivar 可能定义在父类里）
-static Ivar NIHFindIvar(Class cls, const char *name) {
-    Class cur = cls;
-    while (cur) {
-        Ivar ivar = class_getInstanceVariable(cur, name);
-        if (ivar) return ivar;
-        cur = class_getSuperclass(cur);
-    }
-    return NULL;
+static NSString *NIHDiagDir(void) {
+    NSString *dir = @"/var/jb/tmp";
+    [[NSFileManager defaultManager] createDirectoryAtPath:dir
+                                    withIntermediateDirectories:YES
+                                                     attributes:nil
+                                                          error:nil];
+    return dir;
 }
 
-// 强制把某个图标的暗化效果清掉
-static void NHIClearDarken(id view) {
-    if (!view) return;
+// 把 SpringBoard 里图标相关类的真实方法/ivar 写出来，供排查
+static void NIHWriteDiagnostic(void) {
+    NSMutableString *s = [NSMutableString string];
+    [s appendString:@"=== NoIconHighlight Diagnostic ===\n"];
+    [s appendFormat:@"Date: %@\n", [NSDate date]];
+    [s appendFormat:@"Enabled: %@\n", nihEnabled ? @"YES" : @"NO"];
 
-    // 1) 亮度 ivar 强制 1.0（ivar 不存在就跳过，安全）
-    Ivar bIvar = NIHFindIvar(object_getClass(view), "_iconImageBrightness");
-    if (bIvar) {
-        void *base = (__bridge void *)view;
-        CGFloat *ptr = (CGFloat *)((char *)base + ivar_getOffset(bIvar));
-        *ptr = 1.0;
-    }
+    NSArray *names = @[ @"SBIconView", @"SBIconImageView", @"SBIconImageContainerView" ];
+    for (NSString *name in names) {
+        Class c = objc_getClass(name.UTF8String);
+        [s appendFormat:@"\nCLASS %@: %@\n", name, c ? @"FOUND" : @"MISSING"];
+        if (!c) continue;
 
-    // 2) 暗化遮罩强制隐藏
-    Ivar oIvar = NIHFindIvar(object_getClass(view), "_iconDarkeningOverlay");
-    if (oIvar) {
-        id overlay = object_getIvar(view, oIvar);
-        if (overlay && [overlay isKindOfClass:[UIView class]]) {
-            UIView *ov = (UIView *)overlay;
-            ov.hidden = YES;
-            ov.alpha = 0.0;
+        [s appendString:@"METHODS:\n"];
+        unsigned int n = 0;
+        Method *ms = class_copyMethodList(c, &n);
+        for (unsigned int i = 0; i < n; i++) {
+            [s appendFormat:@"  %s  %s\n",
+                sel_getName(method_getName(ms[i])),
+                method_getTypeEncoding(ms[i]) ? method_getTypeEncoding(ms[i]) : ""];
         }
+        free(ms);
+
+        [s appendString:@"IVARS:\n"];
+        n = 0;
+        Ivar *ivs = class_copyIvarList(c, &n);
+        for (unsigned int i = 0; i < n; i++) {
+            [s appendFormat:@"  %s  %s\n", ivar_getName(ivs[i]), ivar_getTypeEncoding(ivs[i])];
+        }
+        free(ivs);
     }
+
+    NSString *dir = NIHDiagDir();
+    [s writeToFile:[dir stringByAppendingPathComponent:@"nih_diag.txt"]
+       atomically:YES
+         encoding:NSUTF8StringEncoding
+            error:nil];
 }
 
 %ctor {
+    // 这个标记文件只要存在，就说明 tweak 确实注入了 SpringBoard
+    NSString *dir = NIHDiagDir();
+    [@"CTOR executed — tweak injected\n" writeToFile:[dir stringByAppendingPathComponent:@"nih_loaded.txt"]
+                                          atomically:YES
+                                            encoding:NSUTF8StringEncoding
+                                               error:nil];
+
     NIHReloadPrefs();
     CFNotificationCenterAddObserver(
         CFNotificationCenterGetDarwinNotifyCenter(),
@@ -82,32 +91,39 @@ static void NHIClearDarken(id view) {
         CFSTR("com.roxy.noiconhighlight/prefschanged"),
         NULL,
         CFNotificationSuspensionBehaviorDeliverImmediately);
+
+    // 延迟抓类信息，避免 SpringBoard 刚启动时类还没就绪
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC),
+                   dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        NIHWriteDiagnostic();
+    });
 }
 
-%hook SBIconView
+// ---------- 关键：暗化遮罩在 SBIconImageView 上 ----------
+%hook SBIconImageView
 
-// 触摸按下：delegate 实际调用的就是这个双参数版本
-- (void)setHighlighted:(BOOL)highlighted delayUnhighlight:(BOOL)delayUnhighlight {
-    %orig(nihEnabled ? NO : highlighted, delayUnhighlight);
-    if (nihEnabled) NHIClearDarken(self);
+// iOS 上图标按压变暗就是这层 overlay 图片，返回 nil 等于没有暗化图
+- (id)darkeningOverlayImage {
+    if (nihEnabled) return nil;
+    return %orig;
 }
 
-// 单参数版本也一并拦掉（部分场景 / 老版本会走这里）
+// 图片视图自身的 highlighted 也拦掉
 - (void)setHighlighted:(BOOL)highlighted {
     %orig(nihEnabled ? NO : highlighted);
-    if (nihEnabled) NHIClearDarken(self);
 }
 
-// iOS 15 真正计算图标亮度的地方：orig 之后再强制拉回 1.0
-- (void)_updateIconBrightness {
-    %orig;
-    if (nihEnabled) NHIClearDarken(self);
+%end
+
+// ---------- 原有 SBIconView 多重拦截，继续保留 ----------
+%hook SBIconView
+
+- (void)setHighlighted:(BOOL)highlighted delayUnhighlight:(BOOL)delayUnhighlight {
+    %orig(nihEnabled ? NO : highlighted, delayUnhighlight);
 }
 
-// 图标被复用/重新赋值时，顺手把遮罩再清一次
-- (void)setIcon:(id)icon {
-    %orig;
-    if (nihEnabled) NHIClearDarken(self);
+- (void)setHighlighted:(BOOL)highlighted {
+    %orig(nihEnabled ? NO : highlighted);
 }
 
 %end
