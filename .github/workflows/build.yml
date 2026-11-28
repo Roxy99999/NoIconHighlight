@@ -33,7 +33,7 @@ jobs:
 
       - name: Assemble deb manually
         run: |
-          set -e
+          set -ex
           STAGE="$GITHUB_WORKSPACE/final_stage"
           JB="$STAGE/var/jb"
           rm -rf "$STAGE"
@@ -42,15 +42,15 @@ jobs:
           mkdir -p "$JB/Library/PreferenceLoader/Preferences"
           mkdir -p "$STAGE/DEBIAN"
 
-          # 1) main tweak: dylib + filter plist
-          DYLIB=$(find .theos -type f -name "NoIconHighlight.dylib" | head -1)
-          if [ -z "$DYLIB" ]; then echo "::error::找不到 NoIconHighlight.dylib"; exit 1; fi
+          # 1) main tweak: dylib + filter plist (use exact path, avoid dSYM copies)
+          DYLIB=".theos/obj/debug/NoIconHighlight.dylib"
+          if [ ! -f "$DYLIB" ]; then echo "::error::找不到 $DYLIB"; exit 1; fi
           cp "$DYLIB" "$JB/Library/MobileSubstrate/DynamicLibraries/"
           cp NoIconHighlight.plist "$JB/Library/MobileSubstrate/DynamicLibraries/"
 
           # 2) settings preference bundle
-          BUNDLE=$(find .theos -type d -name "NoIconHighlightPrefs.bundle" | head -1)
-          if [ -z "$BUNDLE" ]; then echo "::error::找不到 NoIconHighlightPrefs.bundle"; exit 1; fi
+          BUNDLE=".theos/obj/debug/NoIconHighlightPrefs.bundle"
+          if [ ! -d "$BUNDLE" ]; then echo "::error::找不到 $BUNDLE"; exit 1; fi
           cp -R "$BUNDLE" "$JB/Library/PreferenceBundles/"
 
           # 3) PreferenceLoader entry plist + icon
@@ -72,11 +72,16 @@ jobs:
           if [ -f "$EXEC" ]; then chmod 755 "$EXEC"; fi
 
           # 7) build deb
+          echo "=== stage 目录树 ==="
+          find "$STAGE" | while IFS= read -r line; do echo "::notice::[TREE] $line"; done
           mkdir -p packages
-          dpkg-deb -b "$STAGE" packages/com.roxy.noiconhighlight_1.1.0_iphoneos-arm64.deb
+          if ! dpkg-deb -b "$STAGE" packages/com.roxy.noiconhighlight_1.1.0_iphoneos-arm64.deb 2>&1 | tee dpkg.log; then
+            cat dpkg.log | while IFS= read -r line; do echo "::error::[DPKG] $line"; done
+            exit 1
+          fi
 
           echo "=== 最终 deb 内容 ==="
-          dpkg-deb -c packages/*.deb | while IFS= read -r line; do echo "::notice::[FINAL] $line"; done
+          dpkg-deb -c packages/com.roxy.noiconhighlight_1.1.0_iphoneos-arm64.deb | while IFS= read -r line; do echo "::notice::[FINAL] $line"; done
 
       - name: Upload deb
         uses: actions/upload-artifact@v4
