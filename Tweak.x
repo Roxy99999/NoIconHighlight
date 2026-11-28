@@ -56,8 +56,8 @@ static void NHIClearDarken(id view) {
     // 1) 亮度 ivar 强制 1.0（ivar 不存在就跳过，安全）
     Ivar bIvar = NIHFindIvar(object_getClass(view), "_iconImageBrightness");
     if (bIvar) {
-        char *base = (__bridge char *)view;
-        CGFloat *ptr = (CGFloat *)(base + ivar_getOffset(bIvar));
+        void *base = (__bridge void *)view;
+        CGFloat *ptr = (CGFloat *)((char *)base + ivar_getOffset(bIvar));
         *ptr = 1.0;
     }
 
