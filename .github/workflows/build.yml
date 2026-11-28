@@ -38,8 +38,10 @@ jobs:
         run: |
           echo "=== DEB 文件清单 ==="
           dpkg-deb -c packages/*.deb | while IFS= read -r line; do echo "::notice::[DEB] $line"; done
-          echo "=== PreferenceBundle 里的 Info.plist ==="
-          find .theos -name "Info.plist" -path "*Prefs*" -exec sh -c 'echo "--- $1 ---"; cat "$1"' _ {} \; 2>/dev/null | while IFS= read -r line; do echo "::notice::[PLIST] $line"; done || true
+          echo "=== staging 目录树 ==="
+          find .theos/_ -type f 2>/dev/null | while IFS= read -r line; do echo "::notice::[STAGE] $line"; done
+          echo "=== obj 里的产物 ==="
+          find .theos/obj -type f 2>/dev/null | grep -iE "plist|bundle|Prefs" | while IFS= read -r line; do echo "::notice::[OBJ] $line"; done
 
       - name: Upload deb
         uses: actions/upload-artifact@v4
