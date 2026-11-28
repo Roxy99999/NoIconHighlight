@@ -38,7 +38,10 @@ git push -u origin main
 
 ## 第 3 步：等它自动编译
 
-> **当前状态：代码已推送，第 #9 次编译已成功（绿色对勾），deb 包已生成，可直接跳到第 4 步下载。** 下面的步骤是以后改代码重新编译时备用。
+> **当前状态：第 #25 次编译已成功（绿色对勾），deb 包已包含完整设置面板，可直接跳到第 4 步下载。**
+> 最新成功版本提交：`e876754`，run 地址：
+> https://github.com/Roxy99999/NoIconHighlight/actions/runs/46181675314
+> 下面的步骤是以后改代码重新编译时备用。
 
 1. push 成功后，刷新仓库页面
 2. 点顶部的 `Actions` 标签
@@ -83,5 +86,6 @@ killall -9 SpringBoard
 |---|---|---|
 | Actions 页面没有任务 | workflow 文件没传上去 | 确认 `.github/workflows/build.yml` 在仓库里（隐藏文件夹，push 时要包含） |
 | 编译红色报错 | 代码或环境问题 | 把报错日志发给我 |
+| 设置里看不到 NoIconHighlight | 装的是旧 deb，里面没有 PreferenceLoader 入口和设置面板 bundle | 下载第 #25 次编译的新 deb 重装；装完等设置 App 完全退出再打开 |
 | 装上没效果 | hook 的选择器不对 | 手机装 Frida，抓一下 `SBIconView` 实际调用的方法，发给我 |
 | 想卸载 | —— | Sileo 里卸载，或 SSH 执行 `dpkg -r com.roxy.noiconhighlight` |

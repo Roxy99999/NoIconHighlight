@@ -17,12 +17,13 @@ SpringBoard 里每个桌面 / Dock / 文件夹图标都是 `SBIconView`。手指
 ```bash
 cd NoIconHighlight
 make clean
-make package THEOS_PACKAGE_SCHEME=rootless
+make THEOS_PACKAGE_SCHEME=rootless
+bash assemble.sh
 ```
 
-产物在 `packages/com.roxy.noiconhighlight_1.1.0_iphoneos-arm64.deb`。
+产物在根目录 `NoIconHighlight.deb`。
 
-> Makefile 里已写死 `THEOS_PACKAGE_SCHEME = rootless`，所以直接 `make package` 也可以。
+> Theos 的自动 `make package` 在这个工程里不会把设置面板文件可靠地打进 deb，所以实际打包改用 `assemble.sh` 手工组装，脚本末尾会校验 6 个关键文件是否齐全。Makefile 里已写死 `THEOS_PACKAGE_SCHEME = rootless`。
 
 ## 安装
 
