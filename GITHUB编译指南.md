@@ -38,9 +38,9 @@ git push -u origin main
 
 ## 第 3 步：等它自动编译
 
-> **当前状态：第 #33 次编译已成功（绿色对勾）。这一版改 hook `SBIconImageView` 的 `darkeningOverlayImage`，并加入诊断文件输出，可直接跳到第 4 步下载。**
-> 最新成功版本提交：`94b844b`，run 地址：
-> https://github.com/Roxy99999/NoIconHighlight/actions/runs/46186995980
+> **当前状态：第 #35 次编译已成功（绿色对勾）。这一版修复了 dylib 缺少 Dopamine 所需 LC_RPATH 导致注入失败的根本问题，可直接跳到第 4 步下载。**
+> 最新成功版本提交：`ce80e80`，run 地址：
+> https://github.com/Roxy99999/NoIconHighlight/actions/runs/46187871686
 > 下面的步骤是以后改代码重新编译时备用。
 
 1. push 成功后，刷新仓库页面
