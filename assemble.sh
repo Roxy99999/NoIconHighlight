@@ -50,6 +50,8 @@ echo "dpkg-deb rc=$DPKG_RC"
 echo "$DPKG_ERR" | while IFS= read -r line; do echo "::notice::[DPKGERR] $line"; done
 if [ $DPKG_RC -ne 0 ]; then echo "::error::dpkg-deb failed rc=$DPKG_RC"; exit 1; fi
 
+echo "=== bundle 完整内容 ==="
+ls -la "$BUNDLE_DIR/NoIconHighlightPrefs.bundle/" | while IFS= read -r line; do echo "::notice::[BUNDLE] $line"; done
 echo "=== 关键文件校验 ==="
 LIST=$(dpkg-deb -c "$DEB_OUT")
 for key in \
