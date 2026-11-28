@@ -34,6 +34,13 @@ jobs:
             exit 1
           fi
 
+      - name: Inspect deb contents
+        run: |
+          echo "=== DEB 文件清单 ==="
+          dpkg-deb -c packages/*.deb
+          echo "=== PreferenceBundle 里的 Info.plist ==="
+          find .theos -name "Info.plist" -path "*Prefs*" -exec sh -c 'echo "--- $1 ---"; cat "$1"' _ {} \; 2>/dev/null || true
+
       - name: Upload deb
         uses: actions/upload-artifact@v4
         with:
