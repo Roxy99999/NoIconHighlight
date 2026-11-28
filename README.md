@@ -1,6 +1,6 @@
 # NoIconHighlight
 
-去除 iOS 15.4.1 桌面图标点按瞬间的「变黑」高亮效果，适配 Dopamine 无根（rootless）越狱。纯自用，无设置面板，装上即生效。
+去除 iOS 15.4.1 桌面图标点按瞬间的「变黑」高亮效果，适配 Dopamine 无根（rootless）越狱。纯自用，带一个设置面板。
 
 ## 原理
 
@@ -20,7 +20,7 @@ make clean
 make package THEOS_PACKAGE_SCHEME=rootless
 ```
 
-产物在 `packages/com.roxy.noiconhighlight_1.0.0_iphoneos-arm64.deb`。
+产物在 `packages/com.roxy.noiconhighlight_1.1.0_iphoneos-arm64.deb`。
 
 > Makefile 里已写死 `THEOS_PACKAGE_SCHEME = rootless`，所以直接 `make package` 也可以。
 
@@ -29,13 +29,27 @@ make package THEOS_PACKAGE_SCHEME=rootless
 ```bash
 scp packages/*.deb root@<手机IP>:~/
 ssh root@<手机IP>
-dpkg -i ~/com.roxy.noiconhighlight_1.0.0_iphoneos-arm64.deb
+dpkg -i ~/com.roxy.noiconhighlight_1.1.0_iphoneos-arm64.deb
 killall -9 SpringBoard
 ```
 
 也可以把 deb 拖进 Sileo / Zebra 安装，装完 respring。
 
 安装后 dylib 实际位置：`/var/jb/Library/MobileSubstrate/DynamicLibraries/NoIconHighlight.dylib`
+
+## 设置面板
+
+安装后打开「设置」App，列表里会出现 **NoIconHighlight** 一项，点进去有：
+
+- **启用插件** 开关：默认开。关掉即恢复系统原生变黑效果，实时生效，无需 respring。
+- **关注插件作者**：点一下跳转酷安个人主页 —— 装了酷安会直接进 App（scheme 或 Universal Link），没装则用 Safari 打开网页链接。
+
+设置相关文件位置（rootless）：
+- 设置入口：`/var/jb/Library/PreferenceLoader/Preferences/NoIconHighlight.plist`
+- 设置面板：`/var/jb/Library/PreferenceBundles/NoIconHighlightPrefs.bundle`
+- 偏好存储：`/var/jb/var/mobile/Library/Preferences/com.roxy.noiconhighlight.plist`
+
+> 如果装完设置里没出现条目，确认 Sileo/Zebra 已安装 `PreferenceLoader`（Dopamine 默认带），然后 respring 一次。
 
 ## 验证
 
@@ -84,4 +98,4 @@ killall -9 SpringBoard
 
 - 只作用于 SpringBoard（filter plist 限定了 Bundle ID），不会注入其他 App。
 - 不影响 Taptic Engine 触感反馈；如果只是想去掉振动，那是另一套机制，需要另行 hook。
-- 本插件为纯自用，未做偏好设置面板。若需要按 App 白名单开关，可以再加一个 preference bundle。
+- 设置面板注入「设置」App（通过 PreferenceLoader），与去黑主功能相互独立。

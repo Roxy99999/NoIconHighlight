@@ -19,6 +19,10 @@ NoIconHighlight_CFLAGS = -fobjc-arc
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 
+# 设置面板子工程
+SUBPROJECTS += prefs
+include $(THEOS_MAKE_PATH)/aggregate.mk
+
 # 安装后自动 respring
 after-install::
 	install.exec "killall -9 SpringBoard"

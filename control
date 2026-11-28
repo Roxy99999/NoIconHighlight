@@ -1,6 +1,6 @@
 Package: com.roxy.noiconhighlight
 Name: NoIconHighlight
-Version: 1.0.0
+Version: 1.1.0
 Architecture: iphoneos-arm64
 Description: Remove the dark highlight effect when tapping Home Screen icons on iOS 15.4.1. Built for Dopamine rootless jailbreak.
 Maintainer: Roxy
