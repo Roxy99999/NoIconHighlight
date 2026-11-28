@@ -1,14 +1,21 @@
 #import <UIKit/UIKit.h>
 
-// 说明：
-// PSListController 在运行时由「设置」App 加载的 Preferences.framework 提供。
-// 这里只做最小声明，不 import <Preferences/PSListController.h>，也不链接
-// Preferences 私有框架 —— GitHub Actions 的 macos-latest 会把 Theos 的
-// `latest` SDK 解析成 Xcode SDK，里面没有 Preferences.tbd，导致
-// `ld: framework 'Preferences' not found`。
-//
-// Objective-C 类引用是运行时动态解析的，因此不链接也能正常继承。
-@interface PSListController : UITableViewController
+// iOS Preferences framework 的真实继承链：
+//   PSViewController : UIViewController
+//   PSListController : PSViewController
+// 云端 SDK 没有这些私有头文件，这里做最小声明；符号在运行时由「设置」App
+// 里的 Preferences.framework 提供（Makefile 里用 -undefined dynamic_lookup）。
+@interface PSViewController : UIViewController
+@end
+
+@interface PSListController : PSViewController {
+@protected
+    // 关键：这是 PSListController 内部的真实 ivar。表格数据源直接读它，
+    // 所以 specifiers 必须写进这个 ivar，不能换成自己声明的 ivar，
+    // 否则页面能打开但一行都不显示。
+    NSArray *_specifiers;
+}
+- (NSBundle *)bundle;
 - (NSArray *)loadSpecifiersFromPlistName:(NSString *)name target:(id)target;
 @end
 
