@@ -15,15 +15,27 @@ jobs:
       - name: Install dpkg
         run: brew install dpkg
 
-      - name: Install Theos
+      - name: Install Theos + iOS SDK
         run: |
           git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
+          # Theos 的 iOS SDK 在独立仓库，必须单独克隆，否则 iphone:clang 编译会失败
+          git clone https://github.com/theos/sdks.git "$HOME/theos/sdks"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+          echo "=== SDKs available ==="
+          ls "$HOME/theos/sdks"
 
       - name: Build tweak
         run: |
-          make clean
-          make package THEOS_PACKAGE_SCHEME=rootless
+          set -o pipefail
+          make clean || true
+          if ! make package THEOS_PACKAGE_SCHEME=rootless 2>&1 | tee build.log; then
+            echo "### 编译失败，最后 60 行日志 ###" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            tail -n 60 build.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=编译失败::请展开本步骤或查看 Step Summary 查看具体报错"
+            exit 1
+          fi
 
       - name: Upload deb
         uses: actions/upload-artifact@v4
