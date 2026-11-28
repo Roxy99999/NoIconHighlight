@@ -7,9 +7,11 @@ NoIconHighlightPrefs_FILES = NoIconHighlightRootListController.m
 NoIconHighlightPrefs_ROOT_PATH = /Library/PreferenceBundles
 NoIconHighlightPrefs_IS_PREFERENCE_BUNDLE = YES
 NoIconHighlightPrefs_FRAMEWORKS = UIKit
-# 不链接 Preferences 私有框架：macos-latest 的 Xcode SDK 里没有 Preferences.tbd，
-# 会报 ld: framework 'Preferences' not found。PSListController 在头文件中最小声明，
-# 运行时由「设置」App 提供。
+# 不链接 Preferences 私有框架：macos-latest 上没有 Theos SDK（Xcode 26.5 里没有
+# Preferences.tbd），直接 -framework Preferences 会报 framework not found。
+# PSListController 在头文件中最小声明，符号交给 dyld 在运行时从「设置」App 解析，
+# 这和 tweak 引用 SBIconView 等 SpringBoard 类的方式一致。
+NoIconHighlightPrefs_LDFLAGS = -Wl,-undefined,dynamic_lookup
 NoIconHighlightPrefs_CFLAGS = -fobjc-arc
 
 include $(THEOS_MAKE_PATH)/bundle.mk
