@@ -23,9 +23,11 @@ jobs:
       - name: Compile tweak and prefs
         run: |
           set -o pipefail
+          echo "::notice::[SDK] theos_sdks=$(ls "$THEOS/sdks" 2>/dev/null | tr '\n' ' ')"
+          echo "::notice::[SDK] xcode_ios=$(xcrun --sdk iphoneos --show-sdk-version 2>/dev/null)"
           make clean || true
           if ! make THEOS_PACKAGE_SCHEME=rootless 2>&1 | tee compile.log; then
-            grep -iE "error:|undefined|symbol|ld:|clang:|referenced from|note:" compile.log | head -25 | while IFS= read -r line; do echo "::error::[ERR] $line"; done
+            grep -iE "error:|undefined|symbol|ld:|clang:|referenced from|note:|isysroot" compile.log | head -30 | while IFS= read -r line; do echo "::error::[ERR] $line"; done
             exit 1
           fi
 

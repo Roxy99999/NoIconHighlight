@@ -1,13 +1,20 @@
 #import "NoIconHighlightRootListController.h"
 #import <UIKit/UIKit.h>
 
+// 不使用 PSListController 的私有 ivar（它的内存布局在不同 iOS 版本会变），
+// 自己声明一个 ivar 缓存 specifier，保证 ABI 安全。
+@interface NoIconHighlightRootListController () {
+    NSArray *_nihSpecifiers;
+}
+@end
+
 @implementation NoIconHighlightRootListController
 
 - (NSArray *)specifiers {
-    if (!_specifiers) {
-        _specifiers = [self loadSpecifiersFromPlistName:@"Root" target:self];
+    if (!_nihSpecifiers) {
+        _nihSpecifiers = [self loadSpecifiersFromPlistName:@"Root" target:self];
     }
-    return _specifiers;
+    return _nihSpecifiers;
 }
 
 // 「关注插件作者」点击：先尝试用 scheme 打开酷安 App，

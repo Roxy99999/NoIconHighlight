@@ -7,7 +7,9 @@ NoIconHighlightPrefs_FILES = NoIconHighlightRootListController.m
 NoIconHighlightPrefs_ROOT_PATH = /Library/PreferenceBundles
 NoIconHighlightPrefs_IS_PREFERENCE_BUNDLE = YES
 NoIconHighlightPrefs_FRAMEWORKS = UIKit
-NoIconHighlightPrefs_PRIVATE_FRAMEWORKS = Preferences
+# 不链接 Preferences 私有框架：macos-latest 的 Xcode SDK 里没有 Preferences.tbd，
+# 会报 ld: framework 'Preferences' not found。PSListController 在头文件中最小声明，
+# 运行时由「设置」App 提供。
 NoIconHighlightPrefs_CFLAGS = -fobjc-arc
 
 include $(THEOS_MAKE_PATH)/bundle.mk
