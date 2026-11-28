@@ -50,6 +50,19 @@ echo "dpkg-deb rc=$DPKG_RC"
 echo "$DPKG_ERR" | while IFS= read -r line; do echo "::notice::[DPKGERR] $line"; done
 if [ $DPKG_RC -ne 0 ]; then echo "::error::dpkg-deb failed rc=$DPKG_RC"; exit 1; fi
 
-echo "=== 最终 deb 文件清单 ==="
-dpkg-deb -c "$DEB_OUT" | awk '{print $NF}' | while IFS= read -r f; do echo "::notice::[FINAL] $f"; done
+echo "=== 关键文件校验 ==="
+LIST=$(dpkg-deb -c "$DEB_OUT")
+for key in \
+  "var/jb/Library/MobileSubstrate/DynamicLibraries/NoIconHighlight.dylib" \
+  "var/jb/Library/PreferenceBundles/NoIconHighlightPrefs.bundle/NoIconHighlightPrefs" \
+  "var/jb/Library/PreferenceBundles/NoIconHighlightPrefs.bundle/Info.plist" \
+  "var/jb/Library/PreferenceBundles/NoIconHighlightPrefs.bundle/Root.plist" \
+  "var/jb/Library/PreferenceLoader/Preferences/NoIconHighlight.plist" \
+  "var/jb/Library/PreferenceLoader/Preferences/NoIconHighlight.png"; do
+  if echo "$LIST" | grep -q "$key"; then
+    echo "::notice::[OK] $key"
+  else
+    echo "::error::[MISSING] $key"
+  fi
+done
 echo "DEB_SIZE=$(wc -c < "$DEB_OUT")"
