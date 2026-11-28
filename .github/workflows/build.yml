@@ -28,58 +28,9 @@ jobs:
             tail -n 50 compile.log | while IFS= read -r line; do echo "::error::[LOG] $line"; done
             exit 1
           fi
-          echo "=== 编译产物定位 ==="
-          find .theos -name "*.dylib" -o -name "*.bundle" -o -name "Info.plist" | while IFS= read -r line; do echo "::notice::[OUT] $line"; done
 
       - name: Assemble deb manually
-        run: |
-          set -ex
-          STAGE="$GITHUB_WORKSPACE/final_stage"
-          JB="$STAGE/var/jb"
-          rm -rf "$STAGE"
-          mkdir -p "$JB/Library/MobileSubstrate/DynamicLibraries"
-          mkdir -p "$JB/Library/PreferenceBundles"
-          mkdir -p "$JB/Library/PreferenceLoader/Preferences"
-          mkdir -p "$STAGE/DEBIAN"
-
-          # 1) main tweak: dylib + filter plist (use exact path, avoid dSYM copies)
-          DYLIB=".theos/obj/debug/NoIconHighlight.dylib"
-          if [ ! -f "$DYLIB" ]; then echo "::error::找不到 $DYLIB"; exit 1; fi
-          cp "$DYLIB" "$JB/Library/MobileSubstrate/DynamicLibraries/"
-          cp NoIconHighlight.plist "$JB/Library/MobileSubstrate/DynamicLibraries/"
-
-          # 2) settings preference bundle
-          BUNDLE=".theos/obj/debug/NoIconHighlightPrefs.bundle"
-          if [ ! -d "$BUNDLE" ]; then echo "::error::找不到 $BUNDLE"; exit 1; fi
-          cp -R "$BUNDLE" "$JB/Library/PreferenceBundles/"
-
-          # 3) PreferenceLoader entry plist + icon
-          cp layout/Library/PreferenceLoader/Preferences/NoIconHighlight.plist "$JB/Library/PreferenceLoader/Preferences/"
-          cp layout/Library/PreferenceLoader/Preferences/NoIconHighlight.png "$JB/Library/PreferenceLoader/Preferences/"
-
-          # 4) control
-          cp control "$STAGE/DEBIAN/control"
-
-          # 5) respring after install
-          printf '#!/bin/bash\nkillall -9 SpringBoard 2>/dev/null || true\nexit 0\n' > "$STAGE/DEBIAN/postinst"
-          chmod 755 "$STAGE/DEBIAN/postinst"
-
-          # 6) permissions
-          find "$STAGE" -type d -exec chmod 755 {} \;
-          find "$STAGE" -type f -exec chmod 644 {} \;
-          chmod 755 "$JB/Library/MobileSubstrate/DynamicLibraries/NoIconHighlight.dylib"
-          EXEC="$JB/Library/PreferenceBundles/NoIconHighlightPrefs.bundle/NoIconHighlightPrefs"
-          if [ -f "$EXEC" ]; then chmod 755 "$EXEC"; fi
-
-          # 7) build deb — output to workspace root with a fixed name
-          DEB_OUT="$GITHUB_WORKSPACE/NoIconHighlight.deb"
-          if ! dpkg-deb -b "$STAGE" "$DEB_OUT" 2>&1 | tee dpkg.log; then
-            cat dpkg.log | while IFS= read -r line; do echo "::error::[DPKG] $line"; done
-            exit 1
-          fi
-          ls -la "$DEB_OUT"
-          echo "=== 最终 deb 内容 ==="
-          for f in $(dpkg-deb -c "$DEB_OUT" | awk '{print $NF}'); do echo "::notice::[FINAL] $f"; done
+        run: bash assemble.sh
 
       - name: Upload deb
         uses: actions/upload-artifact@v4

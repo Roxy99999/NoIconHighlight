@@ -1,0 +1,48 @@
+#!/bin/bash
+# 手工组装 rootless deb：Theos 只负责编译，这里精确控制每个文件的位置。
+set -u
+
+ROOT="$(pwd)"
+STAGE="$ROOT/final_stage"
+JB="$STAGE/var/jb"
+DLIB_DIR="$JB/Library/MobileSubstrate/DynamicLibraries"
+BUNDLE_DIR="$JB/Library/PreferenceBundles"
+LOADER_DIR="$JB/Library/PreferenceLoader/Preferences"
+
+rm -rf "$STAGE"
+mkdir -p "$DLIB_DIR" "$BUNDLE_DIR" "$LOADER_DIR" "$STAGE/DEBIAN"
+
+# 1) 主 tweak
+DYLIB="$ROOT/.theos/obj/debug/NoIconHighlight.dylib"
+if [ ! -f "$DYLIB" ]; then echo "::error::missing dylib: $DYLIB"; exit 1; fi
+cp "$DYLIB" "$DLIB_DIR/" || exit 1
+cp "$ROOT/NoIconHighlight.plist" "$DLIB_DIR/" || exit 1
+
+# 2) 设置面板 bundle
+BUNDLE="$ROOT/.theos/obj/debug/NoIconHighlightPrefs.bundle"
+if [ ! -d "$BUNDLE" ]; then echo "::error::missing bundle: $BUNDLE"; exit 1; fi
+cp -R "$BUNDLE" "$BUNDLE_DIR/" || exit 1
+
+# 3) PreferenceLoader 入口 + 图标
+cp "$ROOT/layout/Library/PreferenceLoader/Preferences/NoIconHighlight.plist" "$LOADER_DIR/" || exit 1
+cp "$ROOT/layout/Library/PreferenceLoader/Preferences/NoIconHighlight.png" "$LOADER_DIR/" || exit 1
+
+# 4) control
+cp "$ROOT/control" "$STAGE/DEBIAN/control" || exit 1
+printf '#!/bin/bash\nkillall -9 SpringBoard 2>/dev/null || true\nexit 0\n' > "$STAGE/DEBIAN/postinst"
+chmod 755 "$STAGE/DEBIAN/postinst"
+
+# 5) 权限
+chmod -R 755 "$STAGE/var"
+find "$STAGE" -type f -exec chmod 644 {} \;
+chmod 755 "$DLIB_DIR/NoIconHighlight.dylib"
+BUNDLE_EXEC="$BUNDLE_DIR/NoIconHighlightPrefs.bundle/NoIconHighlightPrefs"
+if [ -f "$BUNDLE_EXEC" ]; then chmod 755 "$BUNDLE_EXEC"; fi
+
+# 6) 打包
+DEB_OUT="$ROOT/NoIconHighlight.deb"
+dpkg-deb -b "$STAGE" "$DEB_OUT" || { echo "::error::dpkg-deb failed"; exit 1; }
+
+echo "=== 最终 deb 文件清单 ==="
+dpkg-deb -c "$DEB_OUT" | awk '{print $NF}' | while IFS= read -r f; do echo "::notice::[FINAL] $f"; done
+echo "DEB_SIZE=$(wc -c < "$DEB_OUT")"
