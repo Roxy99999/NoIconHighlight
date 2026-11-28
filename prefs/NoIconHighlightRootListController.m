@@ -10,31 +10,49 @@
     return [NSBundle bundleForClass:[self class]];
 }
 
+// 读偏好域里的诊断字符串，读不到返回 fallback
+static NSString *NIHReadStr(CFStringRef key, NSString *fallback) {
+    CFPreferencesAppSynchronize(CFSTR("com.roxy.noiconhighlight"));
+    CFPropertyListRef raw = CFPreferencesCopyAppValue(
+        key, CFSTR("com.roxy.noiconhighlight"));
+    NSString *out = nil;
+    if (raw && CFGetTypeID(raw) == CFStringGetTypeID()) {
+        out = (__bridge NSString *)raw;
+    }
+    if (raw) CFRelease(raw);
+    return out.length ? out : fallback;
+}
+
 // 关键：必须写进父类真实的 _specifiers ivar。PSListController 的表格数据源
 // 直接读这个 ivar；写进自定义 ivar 的话页面能打开但一行都不显示。
 - (NSArray *)specifiers {
     if (!_specifiers) {
         _specifiers = [self loadSpecifiersFromPlistName:@"Root" target:self];
+    }
 
-        // 把"注入状态"这一行翻译成可读文字。
-        // dylib 的 %ctor 执行时会往偏好域写 injected=YES。
-        CFPreferencesAppSynchronize(CFSTR("com.roxy.noiconhighlight"));
-        CFPropertyListRef raw = CFPreferencesCopyAppValue(
-            CFSTR("injected"), CFSTR("com.roxy.noiconhighlight"));
-        BOOL injected = raw && CFGetTypeID(raw) == CFBooleanGetTypeID()
-                        && CFBooleanGetValue((CFBooleanRef)raw);
-        if (raw) CFRelease(raw);
-        NSString *status = injected ? @"注入成功" : @"未注入（tweak 未加载）";
+    // 每次进页面都重新读，拿到最新的 hook 命中次数。
+    // 状态同时写进 label 和 value：PSTitleValueCell 的 value 可能被
+    // defaults 空值冲掉，但 label 是静态文本，一定显示。
+    NSString *status = NIHReadStr(CFSTR("injectedStatus"), @"未注入（tweak 未加载）");
+    NSString *hits = NIHReadStr(CFSTR("hookHits"), @"0");
 
-        for (PSSpecifier *sp in _specifiers) {
-            NSString *sid = [sp propertyForKey:@"id"];
-            if ([sid isEqualToString:@"injectStatus"]) {
-                [sp setProperty:status forKey:@"value"];
-                break;
-            }
+    for (PSSpecifier *sp in _specifiers) {
+        NSString *sid = [sp propertyForKey:@"id"];
+        if ([sid isEqualToString:@"injectStatus"]) {
+            [sp setProperty:status forKey:@"value"];
+            [sp setProperty:[@"注入状态 · " stringByAppendingString:status] forKey:@"label"];
+        } else if ([sid isEqualToString:@"hookHitsRow"]) {
+            [sp setProperty:hits forKey:@"value"];
+            [sp setProperty:[@"Hook 命中 · " stringByAppendingString:hits] forKey:@"label"];
         }
     }
     return _specifiers;
+}
+
+// 每次页面出现时刷新表格，让命中次数实时更新
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self reloadSpecifiers];
 }
 
 // 「关注插件作者」点击：先尝试用 scheme 打开酷安 App，

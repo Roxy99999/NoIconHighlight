@@ -3,12 +3,10 @@
 //  目标：iOS 15.4.1 / Dopamine (rootless)
 //  效果：点按桌面图标不再变黑/压暗
 //
-//  诊断机制：
-//    %ctor 一旦执行，就往偏好域 com.roxy.noiconhighlight 写入
-//    injected=YES 和时间戳。设置面板直接读这些键显示"注入成功"，
-//    这样打开设置页就能判断 dylib 是否真的进了 SpringBoard，
-//    不用再去 /var/jb/tmp 找文件。
-//    同时把诊断写日志到 /var/mobile/Library/ 和 /tmp/ 两处可靠路径。
+//  诊断机制（设置面板直接显示，不用找文件）：
+//    injectedStatus : %ctor 执行时写 "注入成功" —— 判断 dylib 是否进 SpringBoard
+//    hookHits       : 图标 hook 被调用的累计次数 —— 判断 hook 是否真的拦到图标
+//    两者结合一次定位问题在"注入"还是"hook 方法"。
 //
 
 #import <UIKit/UIKit.h>
@@ -17,6 +15,12 @@
 static NSString *const kDomain = @"com.roxy.noiconhighlight";
 
 static BOOL nihEnabled = YES;
+static int hookHits = 0;
+
+static void NIHWriteStr(CFStringRef key, CFStringRef value) {
+    CFPreferencesSetAppValue(key, value, (__bridge CFStringRef)kDomain);
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kDomain);
+}
 
 static void NIHReloadPrefs() {
     CFPreferencesAppSynchronize((__bridge CFStringRef)kDomain);
@@ -30,16 +34,14 @@ static void NIHReloadPrefs() {
     if (raw) CFRelease(raw);
 }
 
-// 写"注入证明"到偏好域（设置面板会读它并显示）
-static void NIHMarkInjected(void) {
-    CFPreferencesSetAppValue(CFSTR("injected"), kCFBooleanTrue,
-                             (__bridge CFStringRef)kDomain);
-    CFPreferencesSetAppValue(CFSTR("hookActive"), kCFBooleanTrue,
-                             (__bridge CFStringRef)kDomain);
-    CFPreferencesAppSynchronize((__bridge CFStringRef)kDomain);
+// 每次图标相关 hook 被调用就 +1，写进偏好域供设置页显示
+static void NIHHit(void) {
+    hookHits++;
+    NSString *s = [NSString stringWithFormat:@"%d", hookHits];
+    NIHWriteStr(CFSTR("hookHits"), (__bridge CFStringRef)s);
 }
 
-// 双路径写日志，避免单一目录不可写
+// 双路径日志（兜底，设置页显示是主路径）
 static void NIHLog(NSString *line) {
     NSString *msg = [NSString stringWithFormat:@"[NIH] %@\n", line];
     NSArray *paths = @[
@@ -59,29 +61,10 @@ static void NIHLog(NSString *line) {
     NSLog(@"%@", msg);
 }
 
-// dump 图标相关类的真实方法，写进日志
-static void NIHDumpClasses(void) {
-    NSMutableString *s = [NSMutableString string];
-    [s appendFormat:@"ctor ran, enabled=%@\n", nihEnabled ? @"YES" : @"NO"];
-    NSArray *names = @[ @"SBIconView", @"SBIconImageView" ];
-    for (NSString *name in names) {
-        Class c = objc_getClass(name.UTF8String);
-        [s appendFormat:@"CLASS %@: %@\n", name, c ? @"FOUND" : @"MISSING"];
-        if (!c) continue;
-        [s appendString:@"METHODS:\n"];
-        unsigned int n = 0;
-        Method *ms = class_copyMethodList(c, &n);
-        for (unsigned int i = 0; i < n; i++) {
-            [s appendFormat:@"  %s\n", sel_getName(method_getName(ms[i]))];
-        }
-        free(ms);
-    }
-    NIHLog(s);
-}
-
 %ctor {
     NIHReloadPrefs();
-    NIHMarkInjected();
+    NIHWriteStr(CFSTR("injectedStatus"), CFSTR("注入成功"));
+    NIHWriteStr(CFSTR("hookHits"), CFSTR("0"));
     NIHLog(@"CTOR EXECUTED — tweak injected into SpringBoard");
 
     CFNotificationCenterAddObserver(
@@ -91,22 +74,19 @@ static void NIHDumpClasses(void) {
         CFSTR("com.roxy.noiconhighlight/prefschanged"),
         NULL,
         CFNotificationSuspensionBehaviorDeliverImmediately);
-
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC),
-                   dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        NIHDumpClasses();
-    });
 }
 
-// ---------- SBIconImageView：暗化遮罩的真正来源 ----------
+// ---------- SBIconImageView：暗化遮罩的来源 ----------
 %hook SBIconImageView
 
 - (id)darkeningOverlayImage {
+    NIHHit();
     if (nihEnabled) return nil;
     return %orig;
 }
 
 - (void)setHighlighted:(BOOL)highlighted {
+    NIHHit();
     %orig(nihEnabled ? NO : highlighted);
 }
 
@@ -116,10 +96,12 @@ static void NIHDumpClasses(void) {
 %hook SBIconView
 
 - (void)setHighlighted:(BOOL)highlighted delayUnhighlight:(BOOL)delayUnhighlight {
+    NIHHit();
     %orig(nihEnabled ? NO : highlighted, delayUnhighlight);
 }
 
 - (void)setHighlighted:(BOOL)highlighted {
+    NIHHit();
     %orig(nihEnabled ? NO : highlighted);
 }
 

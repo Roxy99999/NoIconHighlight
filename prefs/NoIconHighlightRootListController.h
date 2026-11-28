@@ -23,6 +23,7 @@
 }
 - (NSBundle *)bundle;
 - (NSArray *)loadSpecifiersFromPlistName:(NSString *)name target:(id)target;
+- (void)reloadSpecifiers;
 @end
 
 @interface NoIconHighlightRootListController : PSListController

@@ -44,11 +44,23 @@
 			<key>label</key>
 			<string>注入状态</string>
 			<key>key</key>
-			<string>injected</string>
+			<string>injectedStatus</string>
 			<key>defaults</key>
 			<string>com.roxy.noiconhighlight</string>
 			<key>id</key>
 			<string>injectStatus</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSTitleValueCell</string>
+			<key>label</key>
+			<string>Hook 命中次数</string>
+			<key>key</key>
+			<string>hookHits</string>
+			<key>defaults</key>
+			<string>com.roxy.noiconhighlight</string>
+			<key>id</key>
+			<string>hookHitsRow</string>
 		</dict>
 		<dict>
 			<key>cell</key>
