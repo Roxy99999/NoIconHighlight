@@ -25,7 +25,7 @@ jobs:
           set -o pipefail
           make clean || true
           if ! make THEOS_PACKAGE_SCHEME=rootless 2>&1 | tee compile.log; then
-            tail -n 50 compile.log | while IFS= read -r line; do echo "::error::[LOG] $line"; done
+            grep -iE "error:|fatal|undefined|no visible|undeclared|cannot|expected" compile.log | head -20 | while IFS= read -r line; do echo "::error::[ERR] $line"; done
             exit 1
           fi
 
