@@ -2,10 +2,13 @@
 # 否则 $(THEOS_MAKE_PATH) 为空，include 会失败并报 version mismatch。
 include $(THEOS)/makefiles/common.mk
 
-# 偏好面板在「设置」App 内加载，此前纯 arm64 已验证可正常显示设置项。
-# 面板里定义了 ObjC 类，arm64e 新 ABI 需要 PAC 签名否则可能 SIGBUS，
-# 因此这里固定为纯 arm64（不跟随主工程的 arm64 arm64e）。
-ARCHS = arm64
+# 偏好面板在「设置」App 内加载。iPhone 12 mini 是 A14（arm64e），
+# 「设置」进程和 SpringBoard 一样是 arm64e 二进制，不会加载纯 arm64 的 Mach-O。
+# 纯 arm64 bundle 会报「未能载入软件包，因为它已损坏或丢失必要的资源」。
+# 必须和主 tweak 一样编成 arm64 + arm64e 的 fat bundle。
+# Dopamine 下 ldid 伪签名的 arm64e slice 已由主 tweak 验证可正常运行，
+# 因此偏好面板使用 arm64e slice 同样安全。
+ARCHS = arm64 arm64e
 
 BUNDLE_NAME = NoIconHighlightPrefs
 NoIconHighlightPrefs_FILES = NoIconHighlightRootListController.m

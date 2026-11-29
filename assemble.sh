@@ -38,6 +38,17 @@ cp "$ROOT/NoIconHighlight.plist" "$DLIB_DIR/" || exit 1
 # 2) 设置面板 bundle
 BUNDLE="$ROOT/.theos/obj/debug/NoIconHighlightPrefs.bundle"
 if [ ! -d "$BUNDLE" ]; then echo "::error::missing bundle: $BUNDLE"; exit 1; fi
+# 关键校验：A14 设备的「设置」进程是 arm64e 二进制，纯 arm64 的 bundle 会被
+# dyld 拒载，设置页报「未能载入软件包，因为它已损坏或丢失必要的资源」。
+# 必须确认 bundle 可执行文件同时含 arm64 和 arm64e 两个 slice。
+BUNDLE_SRC_EXEC="$BUNDLE/NoIconHighlightPrefs"
+if [ ! -f "$BUNDLE_SRC_EXEC" ]; then echo "::error::missing bundle executable: $BUNDLE_SRC_EXEC"; exit 1; fi
+echo "=== bundle 架构 ==="
+lipo -info "$BUNDLE_SRC_EXEC" 2>&1 | while IFS= read -r line; do echo "::notice::[BUNDLE_ARCH] $line"; done
+if ! lipo -info "$BUNDLE_SRC_EXEC" 2>/dev/null | grep -q "arm64e"; then
+  echo "::error::bundle missing arm64e slice — 设置页会报已损坏或丢失必要的资源。Check prefs/Makefile ARCHS = arm64 arm64e."
+  exit 1
+fi
 cp -R "$BUNDLE" "$BUNDLE_DIR/" || exit 1
 
 # 3) PreferenceLoader 入口 + 图标
