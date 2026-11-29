@@ -27,6 +27,11 @@ bash assemble.sh
 
 ## 安装
 
+**现成安装包：直接到仓库「发行版」页面下载最新版 deb：**
+https://github.com/Roxy99999/NoIconHighlight/releases/latest
+
+自己编译时使用下面的命令：
+
 ```bash
 scp packages/*.deb root@<手机IP>:~/
 ssh root@<手机IP>
