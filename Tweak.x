@@ -28,10 +28,15 @@ static void NIHReloadPrefs() {
 
 // 在屏幕顶部加一条红色横幅，证明 tweak 已注入
 static void NIHShowBanner(void) {
+    // SpringBoard 用传统 keyWindow/windows 最可靠；新 API 在 SpringBoard
+    // 这种特殊进程里拿不到 window。临时关闭弃用警告（本工程 -Werror）。
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
     UIApplication *app = [UIApplication sharedApplication];
     if (!app) return;
     UIWindow *win = app.keyWindow;
     if (!win && app.windows.count) win = app.windows.firstObject;
+#pragma clang diagnostic pop
     if (!win) return;
 
     static NSInteger bannerTag = 918273;
