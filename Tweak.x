@@ -3,24 +3,16 @@
 //  目标：iOS 15.4.1 / Dopamine (rootless)
 //  效果：点按桌面图标不再变黑/压暗
 //
-//  诊断机制（设置面板直接显示，不用找文件）：
-//    injectedStatus : %ctor 执行时写 "注入成功" —— 判断 dylib 是否进 SpringBoard
-//    hookHits       : 图标 hook 被调用的累计次数 —— 判断 hook 是否真的拦到图标
-//    两者结合一次定位问题在"注入"还是"hook 方法"。
+//  注入验证：dylib 一旦被注入 SpringBoard，屏幕顶部会出现一条红色横幅，
+//  写明"已注入"。重复显示 4 次（每 3 秒），确保 window 就绪后一定能看到。
+//  看到横幅 = 注入成功；没有 = 注入失败。无需看日志或找文件。
 //
 
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 
 static NSString *const kDomain = @"com.roxy.noiconhighlight";
-
 static BOOL nihEnabled = YES;
-static int hookHits = 0;
-
-static void NIHWriteStr(CFStringRef key, CFStringRef value) {
-    CFPreferencesSetAppValue(key, value, (__bridge CFStringRef)kDomain);
-    CFPreferencesAppSynchronize((__bridge CFStringRef)kDomain);
-}
 
 static void NIHReloadPrefs() {
     CFPreferencesAppSynchronize((__bridge CFStringRef)kDomain);
@@ -34,38 +26,35 @@ static void NIHReloadPrefs() {
     if (raw) CFRelease(raw);
 }
 
-// 每次图标相关 hook 被调用就 +1，写进偏好域供设置页显示
-static void NIHHit(void) {
-    hookHits++;
-    NSString *s = [NSString stringWithFormat:@"%d", hookHits];
-    NIHWriteStr(CFSTR("hookHits"), (__bridge CFStringRef)s);
-}
+// 在屏幕顶部加一条红色横幅，证明 tweak 已注入
+static void NIHShowBanner(void) {
+    UIApplication *app = [UIApplication sharedApplication];
+    if (!app) return;
+    UIWindow *win = app.keyWindow;
+    if (!win && app.windows.count) win = app.windows.firstObject;
+    if (!win) return;
 
-// 双路径日志（兜底，设置页显示是主路径）
-static void NIHLog(NSString *line) {
-    NSString *msg = [NSString stringWithFormat:@"[NIH] %@\n", line];
-    NSArray *paths = @[
-        @"/var/mobile/Library/nih_diag.txt",
-        @"/tmp/nih_diag.txt"
-    ];
-    for (NSString *p in paths) {
-        NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:p];
-        if (fh) {
-            [fh seekToEndOfFile];
-            [fh writeData:[msg dataUsingEncoding:NSUTF8StringEncoding]];
-            [fh closeFile];
-        } else {
-            [msg writeToFile:p atomically:YES encoding:NSUTF8StringEncoding error:nil];
-        }
-    }
-    NSLog(@"%@", msg);
+    static NSInteger bannerTag = 918273;
+    if ([win viewWithTag:bannerTag]) return;
+
+    CGFloat w = win.bounds.size.width;
+    UIView *banner = [[UIView alloc] initWithFrame:CGRectMake(0, 60, w, 64)];
+    banner.backgroundColor = [UIColor colorWithRed:0.85 green:0.10 blue:0.10 alpha:0.96];
+    banner.tag = bannerTag;
+
+    UILabel *label = [[UILabel alloc] initWithFrame:CGRectInset(banner.bounds, 12, 6)];
+    label.text = @"NoIconHighlight 已注入";
+    label.textColor = [UIColor whiteColor];
+    label.textAlignment = NSTextAlignmentCenter;
+    label.font = [UIFont boldSystemFontOfSize:17];
+    label.adjustsFontSizeToFitWidth = YES;
+    [banner addSubview:label];
+
+    [win addSubview:banner];
 }
 
 %ctor {
     NIHReloadPrefs();
-    NIHWriteStr(CFSTR("injectedStatus"), CFSTR("注入成功"));
-    NIHWriteStr(CFSTR("hookHits"), CFSTR("0"));
-    NIHLog(@"CTOR EXECUTED — tweak injected into SpringBoard");
 
     CFNotificationCenterAddObserver(
         CFNotificationCenterGetDarwinNotifyCenter(),
@@ -74,19 +63,25 @@ static void NIHLog(NSString *line) {
         CFSTR("com.roxy.noiconhighlight/prefschanged"),
         NULL,
         CFNotificationSuspensionBehaviorDeliverImmediately);
+
+    // 延迟多次尝试显示横幅，避免 window 尚未就绪
+    for (int i = 1; i <= 4; i++) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(i * 3 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            NIHShowBanner();
+        });
+    }
 }
 
 // ---------- SBIconImageView：暗化遮罩的来源 ----------
 %hook SBIconImageView
 
 - (id)darkeningOverlayImage {
-    NIHHit();
     if (nihEnabled) return nil;
     return %orig;
 }
 
 - (void)setHighlighted:(BOOL)highlighted {
-    NIHHit();
     %orig(nihEnabled ? NO : highlighted);
 }
 
@@ -96,12 +91,10 @@ static void NIHLog(NSString *line) {
 %hook SBIconView
 
 - (void)setHighlighted:(BOOL)highlighted delayUnhighlight:(BOOL)delayUnhighlight {
-    NIHHit();
     %orig(nihEnabled ? NO : highlighted, delayUnhighlight);
 }
 
 - (void)setHighlighted:(BOOL)highlighted {
-    NIHHit();
     %orig(nihEnabled ? NO : highlighted);
 }
 
