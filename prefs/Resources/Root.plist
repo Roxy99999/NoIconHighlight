@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>title</key>
-	<string>NoIconHighlight</string>
+	<string>去除桌面图标压暗效果</string>
 	<key>items</key>
 	<array>
 		<dict>

@@ -56,14 +56,14 @@ cp "$ROOT/layout/Library/PreferenceLoader/Preferences/NoIconHighlight.plist" "$L
 cp "$ROOT/layout/Library/PreferenceLoader/Preferences/NoIconHighlight.png" "$LOADER_DIR/" || exit 1
 
 # 4) control — ensure a trailing blank line (dpkg-deb requires it)
+# 不生成 postinst：强制 killall SpringBoard 会让 Sileo 一装完就自动注销，
+# 注销时机应交还用户，由 Sileo 完成页让用户自择「立即注销 / 稍后注销」。
 cp "$ROOT/control" "$STAGE/DEBIAN/control" || exit 1
 printf '\n' >> "$STAGE/DEBIAN/control"
-printf '#!/bin/bash\nkillall -9 SpringBoard 2>/dev/null || true\nexit 0\n' > "$STAGE/DEBIAN/postinst"
 
 # 5) 权限 —— 先统一 644，再把需要可执行的文件改回 755
 chmod -R 755 "$STAGE/var"
 find "$STAGE" -type f -exec chmod 644 {} \;
-chmod 755 "$STAGE/DEBIAN/postinst"
 chmod 755 "$DLIB_DIR/NoIconHighlight.dylib"
 BUNDLE_EXEC="$BUNDLE_DIR/NoIconHighlightPrefs.bundle/NoIconHighlightPrefs"
 if [ -f "$BUNDLE_EXEC" ]; then chmod 755 "$BUNDLE_EXEC"; fi
