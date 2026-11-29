@@ -30,7 +30,7 @@ bash assemble.sh
 ```bash
 scp packages/*.deb root@<手机IP>:~/
 ssh root@<手机IP>
-dpkg -i ~/com.roxy.noiconhighlight_1.1.0_iphoneos-arm64.deb
+dpkg -i ~/com.roxy.noiconhighlight_1.1.2_iphoneos-arm64.deb
 killall -9 SpringBoard
 ```
 

@@ -38,9 +38,9 @@ git push -u origin main
 
 ## 第 3 步：等它自动编译
 
-> **当前状态：第 #44 次编译已成功（绿色对勾）。这一版修复了根本性的架构错误——此前写死 `ARCHS = arm64` 编出纯 arm64 dylib，被 iPhone 12 mini（A14/arm64e）的 SpringBoard 静默拒载，导致 hook 从未生效。现改为 `ARCHS = arm64 arm64e` 编出 fat dylib（已验证两个 slice 都在）。同时保留红色横幅作为注入成功的可见确认。可直接跳到第 4 步下载。**
-> 最新成功版本提交：`4b3c823`，run 地址：
-> https://github.com/Roxy99999/NoIconHighlight/actions/runs/46240860131
+> **当前状态：版本 1.1.2 已实机验证正常。这一版去掉了所有临时诊断内容——设置页里的「注入状态 / Hook 命中次数」两行，以及屏幕顶部的红色横幅。核心功能不变：点按桌面图标不再变黑；设置页保留主开关和「关注插件作者」。主插件和设置面板均为 arm64 + arm64e 双架构，适配 iPhone 12 mini（A14）。**
+> 下载最新版：打开仓库 `Actions` 页面，进入最上面那条绿色成功的构建，按第 4 步下载：
+> https://github.com/Roxy99999/NoIconHighlight/actions
 > 下面的步骤是以后改代码重新编译时备用。
 
 1. push 成功后，刷新仓库页面
