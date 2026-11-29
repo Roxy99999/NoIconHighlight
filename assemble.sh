@@ -23,6 +23,15 @@ if ! echo "$RPATHS" | grep -q "/var/jb/usr/lib"; then
   echo "::error::dylib missing LC_RPATH /var/jb/usr/lib — tweak will not inject into SpringBoard"
   exit 1
 fi
+# 关键校验：A14/arm64e 设备的 SpringBoard 是 arm64e 二进制，只注入 arm64e slice。
+# 纯 arm64 的 dylib 会被 dyld 静默拒载，%ctor 不执行、hook 全失效。
+# 必须确认 fat dylib 同时含 arm64 和 arm64e 两个 slice。
+echo "=== dylib 架构 ==="
+lipo -info "$DYLIB" 2>&1 | while IFS= read -r line; do echo "::notice::[ARCH] $line"; done
+if ! lipo -info "$DYLIB" 2>/dev/null | grep -q "arm64e"; then
+  echo "::error::dylib missing arm64e slice — will NOT inject into A14 SpringBoard. Check ARCHS = arm64 arm64e and Xcode ld64."
+  exit 1
+fi
 cp "$DYLIB" "$DLIB_DIR/" || exit 1
 cp "$ROOT/NoIconHighlight.plist" "$DLIB_DIR/" || exit 1
 

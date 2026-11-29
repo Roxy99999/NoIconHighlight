@@ -6,4 +6,4 @@ Description: Remove the dark highlight effect when tapping Home Screen icons on 
 Maintainer: Roxy
 Author: Roxy
 Section: Tweaks
-Depends: mobilesubstrate
+Depends: mobilesubstrate, preferenceloader

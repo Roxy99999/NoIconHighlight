@@ -2,6 +2,11 @@
 # 否则 $(THEOS_MAKE_PATH) 为空，include 会失败并报 version mismatch。
 include $(THEOS)/makefiles/common.mk
 
+# 偏好面板在「设置」App 内加载，此前纯 arm64 已验证可正常显示设置项。
+# 面板里定义了 ObjC 类，arm64e 新 ABI 需要 PAC 签名否则可能 SIGBUS，
+# 因此这里固定为纯 arm64（不跟随主工程的 arm64 arm64e）。
+ARCHS = arm64
+
 BUNDLE_NAME = NoIconHighlightPrefs
 NoIconHighlightPrefs_FILES = NoIconHighlightRootListController.m
 NoIconHighlightPrefs_ROOT_PATH = /Library/PreferenceBundles
