@@ -38,9 +38,9 @@ git push -u origin main
 
 ## 第 3 步：等它自动编译
 
-> **当前状态：第 #39 次编译已成功（绿色对勾）。这一版在设置页新增"注入状态"+"Hook 命中次数"两项诊断，用于一次性判明问题是"没注入"还是"hook 方法不对"，可直接跳到第 4 步下载。**
-> 最新成功版本提交：`f801e36`，run 地址：
-> https://github.com/Roxy99999/NoIconHighlight/actions/runs/46190766641
+> **当前状态：第 #42 次编译已成功（绿色对勾）。这一版是决定性的注入测试——tweak 一旦注入 SpringBoard，屏幕顶部会弹出红色横幅"NoIconHighlight 已注入"。看到横幅=注入成功，看不到=注入失败，一眼定论。可直接跳到第 4 步下载。**
+> 最新成功版本提交：`ffa4b60`，run 地址：
+> https://github.com/Roxy99999/NoIconHighlight/actions/runs/46240291849
 > 下面的步骤是以后改代码重新编译时备用。
 
 1. push 成功后，刷新仓库页面
